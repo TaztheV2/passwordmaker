@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Password Toolkit</title>
+<meta name="description" content="Generate strong passwords and rate your own, entirely in your browser.">
+<style>
+  :root{
+    --bg:#f4f6fa; --card:#ffffff; --text:#14213d; --muted:#5b6678; --line:#dde3ee;
+    --accent:#2f6fed; --accent-d:#1f55c4; --bad:#d64545; --warn:#e08a1e; --ok:#2e9e5b; --great:#16794a;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0f1624; --card:#18223a; --text:#e8edf8; --muted:#9aa7bf; --line:#2a3858; --accent:#5b8dff; --accent-d:#7ba2ff; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.5}
+  header{padding:40px 16px 8px;text-align:center}
+  h1{margin:0;font-size:2rem}
+  header p{margin:6px 0 0;color:var(--muted)}
+  main{max-width:1000px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:20px;grid-template-columns:1fr 1fr}
+  @media (max-width:800px){ main{grid-template-columns:1fr} }
+  section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+  h2{margin:0 0 14px;font-size:1.2rem}
+  .out{display:flex;gap:8px}
+  input[type=text],input[type=password]{flex:1;min-width:0;padding:12px;border:1px solid var(--line);border-radius:8px;font:1.05rem ui-monospace,Menlo,Consolas,monospace;background:var(--bg);color:var(--text)}
+  button{padding:10px 14px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-weight:600;cursor:pointer}
+  button:hover{background:var(--accent-d)}
+  button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
+  button.ghost:hover{background:var(--bg)}
+  label{display:flex;align-items:center;gap:8px;margin:8px 0}
+  .row{display:flex;align-items:center;gap:12px;margin:14px 0}
+  input[type=range]{flex:1}
+  .meter{height:10px;border-radius:6px;background:var(--line);overflow:hidden;margin:12px 0 6px}
+  .meter>div{height:100%;width:0;transition:width .25s,background .25s}
+  .verdict{font-weight:700}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+  .stat{background:var(--bg);border-radius:8px;padding:10px}
+  .stat b{display:block;font-size:1.05rem}
+  .stat span{color:var(--muted);font-size:.85rem}
+  ul.checks,ul.tips{list-style:none;padding:0;margin:10px 0 0}
+  ul.checks li{padding:3px 0}
+  ul.checks li::before{content:"\2717  ";color:var(--bad);font-weight:700}
+  ul.checks li.pass::before{content:"\2713  ";color:var(--ok)}
+  ul.tips li{padding:4px 0;color:var(--muted)}
+  ul.tips li::before{content:"\2192  ";color:var(--accent)}
+  .note{font-size:.85rem;color:var(--muted);margin-top:14px}
+  .full{grid-column:1/-1}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:12px}
+  .seg button{background:transparent;color:var(--muted);border-radius:0;padding:8px 14px}
+  .seg button.on{background:var(--accent);color:#fff}
+  .seg button:hover{background:var(--bg)} .seg button.on:hover{background:var(--accent-d)}
+  .hidden{display:none!important}
+  table{width:100%;border-collapse:collapse;font-size:.9rem;margin-top:10px}
+  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:600}
+  .breach{margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--bg);font-size:.92rem}
+  .breach.bad{border-left:4px solid var(--bad)} .breach.good{border-left:4px solid var(--ok)} .breach.err{border-left:4px solid var(--warn)}
+  .hashrow{display:grid;grid-template-columns:90px 1fr auto;gap:8px;align-items:center;margin:8px 0}
+  .hashrow code{word-break:break-all;font-size:.82rem;background:var(--bg);padding:6px 8px;border-radius:6px}
+  .hashrow button{padding:6px 10px}
+  .match{font-weight:700;margin-top:8px}
+  details{border-top:1px solid var(--line);padding:10px 0} details:first-of-type{border-top:0}
+  summary{cursor:pointer;font-weight:600}
+  details p{color:var(--muted);margin:8px 0 0}
+  footer{text-align:center;color:var(--muted);font-size:.85rem;padding-bottom:30px}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>Password Toolkit</h1>
+  <p>Generate strong passwords and passphrases, rate your own, check breaches, and explore hashing. Runs in your browser, nothing is stored.</p>
+</header>
+
+<main>
+  <section aria-labelledby="gen-h">
+    <h2 id="gen-h">Generate</h2>
+    <div class="seg" role="group" aria-label="Generator mode">
+      <button type="button" id="modePw" class="on">Password</button>
+      <button type="button" id="modePp">Passphrase</button>
+    </div>
+    <div class="out">
+      <input id="genOut" type="text" readonly aria-label="Generated password">
+      <button id="copyBtn" type="button">Copy</button>
+    </div>
+    <div class="meter" aria-hidden="true"><div id="genBar"></div></div>
+    <div id="genVerdict" class="verdict"></div>
+
+    <div id="pwOpts">
+      <div class="row">
+        <label for="len" style="margin:0">Length</label>
+        <input id="len" type="range" min="8" max="64" value="20">
+        <b id="lenVal">20</b>
+      </div>
+      <label><input type="checkbox" id="optLower" checked> Lowercase (a-z)</label>
+      <label><input type="checkbox" id="optUpper" checked> Uppercase (A-Z)</label>
+      <label><input type="checkbox" id="optNum" checked> Numbers (0-9)</label>
+      <label><input type="checkbox" id="optSym" checked> Symbols (!@#$...)</label>
+      <label><input type="checkbox" id="optAmb"> Avoid look-alike characters (O, 0, l, 1, I)</label>
+    </div>
+    <div id="ppOpts" class="hidden">
+      <div class="row">
+        <label for="words" style="margin:0">Words</label>
+        <input id="words" type="range" min="4" max="12" value="8">
+        <b id="wordsVal">8</b>
+      </div>
+      <label><input type="checkbox" id="ppCap" checked> Capitalize each word</label>
+      <label><input type="checkbox" id="ppNum"> Add a random number</label>
+      <label>Separator
+        <select id="ppSep"><option value="-">-</option><option value=" ">space</option><option value=".">.</option><option value="_">_</option><option value="">none</option></select>
+      </label>
+      <p class="note" id="ppInfo"></p>
+    </div>
+    <div id="genStats" class="note" style="margin-top:10px"></div>
+    <div style="margin-top:14px"><button id="genBtn" type="button">Generate new</button></div>
+    <p class="note">Uses your browser's cryptographic random number generator (<code>crypto.getRandomValues</code>), with unbiased selection.</p>
+  </section>
+
+  <section aria-labelledby="rate-h">
+    <h2 id="rate-h">Rate a password</h2>
+    <div class="out">
+      <input id="rateIn" type="password" placeholder="Type a password to test" autocomplete="off" spellcheck="false" aria-label="Password to rate">
+      <button id="showBtn" type="button" class="ghost">Show</button>
+    </div>
+    <div class="meter" aria-hidden="true"><div id="rateBar"></div></div>
+    <div id="rateVerdict" class="verdict">Enter a password to see its rating.</div>
+    <div class="stats">
+      <div class="stat"><b id="sEnt">-</b><span>Estimated entropy</span></div>
+      <div class="stat"><b id="sTime">-</b><span>Est. time to crack*</span></div>
+    </div>
+    <ul class="checks" id="checks"></ul>
+    <div style="margin-top:12px"><button id="breachBtn" type="button" class="ghost">Check if this password was breached</button></div>
+    <div id="breachOut" class="breach hidden" role="status"></div>
+    <table id="crackTable" class="hidden" aria-label="Crack time by attacker type">
+      <thead><tr><th>Attack scenario</th><th>Est. time</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <ul class="tips" id="tips"></ul>
+    <p class="note">*Time to crack assumes an offline attacker with 10 billion guesses per second against a fast hash. These are estimates, not guarantees. Rating runs entirely in your browser. The breach check is the only network call: it sends just the first 5 characters of the password's SHA-1 hash (k-anonymity), never the password itself.</p>
+  </section>
+
+  <section class="full" aria-labelledby="hash-h">
+    <h2 id="hash-h">Hash generator and verifier</h2>
+    <p class="note" style="margin-top:0">See how a tiny input change completely changes a hash. Computed locally with the Web Crypto API. (MD5 is omitted because browsers no longer provide it, and it is broken for security use anyway.)</p>
+    <input id="hashIn" type="text" placeholder="Type some text to hash" autocomplete="off" spellcheck="false" aria-label="Text to hash" style="width:100%">
+    <div id="hashOut"></div>
+    <div style="margin-top:12px">
+      <input id="hashCmp" type="text" placeholder="Paste a hash here to see if it matches any of the above" autocomplete="off" spellcheck="false" aria-label="Hash to compare" style="width:100%">
+      <div id="hashMatch" class="match"></div>
+    </div>
+  </section>
+
+  <section class="full" aria-labelledby="learn-h">
+    <h2 id="learn-h">Quick security concepts</h2>
+    <details><summary>What is entropy?</summary><p>Entropy measures unpredictability in bits. Each extra bit doubles the number of guesses an attacker needs. A truly random 20-character password from 94 symbols has about 131 bits. A human-chosen password with the same length usually has far fewer, because people follow patterns.</p></details>
+    <details><summary>Why length beats complexity</summary><p>Adding one character multiplies the search space by the size of the character pool. Adding a symbol to a short password only grows the pool a little. That is why long passphrases are often stronger and easier to remember than short, complex strings.</p></details>
+    <details><summary>Online vs. offline attacks</summary><p>Online attacks guess through a login form and are slowed by rate limits and lockouts. Offline attacks happen after a database leak, when the attacker can guess against stolen hashes as fast as their hardware allows. The crack-time table shows how large that difference is.</p></details>
+    <details><summary>Hashing, salting, and slow hashes</summary><p>Sites should store a salted hash, not the password. A salt is a random value that makes identical passwords hash differently and defeats precomputed rainbow tables. Slow, purpose-built algorithms like bcrypt, scrypt, and Argon2 make each guess expensive, unlike SHA-256, which is fast by design.</p></details>
+    <details><summary>Credential stuffing and password reuse</summary><p>Attackers take leaked email and password pairs and try them on other sites. A strong password does not help if you reuse it. Use a unique password per account and a password manager.</p></details>
+    <details><summary>How the breach check stays private</summary><p>Your browser hashes the password with SHA-1, then sends only the first 5 hex characters to the Have I Been Pwned range API. The service returns every hash suffix that starts with those characters, and your browser checks the rest locally. The full hash and the password never leave your device.</p></details>
+    <details><summary>Multi-factor authentication</summary><p>Even a leaked password is much less useful when a second factor is required. Prefer authenticator apps or hardware security keys over SMS codes when possible.</p></details>
+  </section>
+</main>
+<footer>Built with plain HTML, CSS, and JavaScript. No dependencies.</footer>
+<div class="toast" id="toast" role="status">Copied!</div>
+
+<script>
+"use strict";
+
+/* ---------- Secure random helpers ---------- */
+function randInt(max){            // uniform integer in [0, max) with rejection sampling
+  const limit = Math.floor(0x100000000 / max) * max;
+  const buf = new Uint32Array(1);
+  do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+  return buf[0] % max;
+}
+function shuffle(arr){
+  for (let i = arr.length - 1; i > 0; i--){
+    const j = randInt(i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/* ---------- Character sets ---------- */
+const SETS = {
+  lower: "abcdefghijklmnopqrstuvwxyz",
+  upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+  num:   "0123456789",
+  sym:   "!@#$%^&*()-_=+[]{};:,.<>?/~"
+};
+const AMBIGUOUS = /[O0lI1|]/g;
+
+/* ---------- Word list for passphrases ---------- */
+const WORDS = ("able acid acorn actor adapt agent alarm album alley amber anchor angle ankle apple arena armor arrow atlas attic audio autumn badge baker banjo barn basil beach beard bench berry bison blaze blend bloom boat bonus brave bread brick bridge brook broom cabin cable camel candle canoe canyon carbon cargo cedar chair chalk charm cherry chess chief cider cliff clock cloud clover coast cobra comet coral cotton cover crane creek crisp crown cycle daisy dance delta desert diary dizzy dolphin dragon dream drift eagle earth echo elbow ember engine entry equal fabric falcon fancy farm fence fern ferry field finch flame flint float flute focus forest fossil fox frame frost garden gazelle gentle ginger glacier globe glove goose grain grape gravel grove guitar habit hammer harbor hawk hazel heart hedge helmet heron hill honey horizon hotel humble igloo island ivory jacket jaguar jelly jewel jungle kayak kettle kitten ladder lagoon lantern laser lemon lilac linen lizard lotus lunar magnet mango maple marble meadow melody mirror mist monkey moose mosaic motor mountain muffin nectar needle nest noble nomad north novel oasis ocean olive onion opal orbit orchid otter oyster paddle palace panda paper parade pearl pebble pepper piano pickle pilot pine planet plum polar pond poppy prairie pumpkin puzzle quartz quiver rabbit radar rainbow raven reef ribbon river robin rocket saddle safari salmon sand scarf shadow silver sketch slate smile snow solar spark spice spiral spoon spring squid stable star stone storm summit sunset swan tablet tiger timber topaz tower trail tulip tunnel turtle umbrella valley velvet violet voyage walnut wander whale willow window winter wizard wolf yellow yogurt zebra zenith").split(" ");
+
+/* ---------- Generator ---------- */
+let mode = "pw";
+function pick(n){ return randInt(n); }
+
+function generate(){
+  const out = document.getElementById("genOut");
+  const stats = document.getElementById("genStats");
+  if (mode === "pp"){
+    const n = +document.getElementById("words").value;
+    const sep = document.getElementById("ppSep").value;
+    const cap = document.getElementById("ppCap").checked;
+    const addNum = document.getElementById("ppNum").checked;
+    const parts = [];
+    for (let i = 0; i < n; i++){
+      let w = WORDS[pick(WORDS.length)];
+      if (cap) w = w[0].toUpperCase() + w.slice(1);
+      parts.push(w);
+    }
+    let pw = parts.join(sep);
+    let bits = n * Math.log2(WORDS.length);
+    if (addNum){ pw += sep + (randInt(9000) + 1000); bits += Math.log2(9000); }
+    out.value = pw;
+    const label = bits < 40 ? "Weak" : bits < 60 ? "Fair" : bits < 80 ? "Strong" : "Very strong";
+    const level = bits < 40 ? 2 : bits < 60 ? 3 : bits < 80 ? 4 : 5;
+    const color = ["","var(--bad)","var(--warn)","#c9b000","var(--ok)","var(--great)"][level];
+    const bar = document.getElementById("genBar"), v = document.getElementById("genVerdict");
+    bar.style.width = level*20 + "%"; bar.style.background = color; v.textContent = label; v.style.color = color;
+    stats.textContent = `About ${Math.round(bits)} bits of entropy (${WORDS.length} word list, ${Math.log2(WORDS.length).toFixed(1)} bits per word). Use 8 or more words for important accounts.`;
+    return;
+  }
+  const len = +document.getElementById("len").value;
+  const chosen = [];
+  if (document.getElementById("optLower").checked) chosen.push(SETS.lower);
+  if (document.getElementById("optUpper").checked) chosen.push(SETS.upper);
+  if (document.getElementById("optNum").checked)   chosen.push(SETS.num);
+  if (document.getElementById("optSym").checked)   chosen.push(SETS.sym);
+  const noAmb = document.getElementById("optAmb").checked;
+  const sets = chosen.map(s => noAmb ? s.replace(AMBIGUOUS, "") : s);
+  if (!sets.length){
+    out.value = ""; stats.textContent = "";
+    setMeter("genBar","genVerdict",null);
+    document.getElementById("genVerdict").textContent = "Select at least one character type.";
+    return;
+  }
+  const pool = sets.join("");
+  const chars = sets.map(s => s[randInt(s.length)]);
+  while (chars.length < len) chars.push(pool[randInt(pool.length)]);
+  const pw = shuffle(chars).join("");
+  out.value = pw;
+  const bits = len * Math.log2(pool.length);
+  const r = analyze(pw);
+  setMeter("genBar","genVerdict",r);
+  stats.textContent = `About ${Math.round(bits)} bits of entropy from a ${pool.length} character pool.`;
+}
+
+/* ---------- Analyzer ---------- */
+const COMMON = new Set(("password,123456,12345678,123456789,1234567890,qwerty,abc123,password1,111111,123123,iloveyou,admin,welcome,monkey,dragon,letmein,login,princess,football,baseball,sunshine,master,shadow,superman,qazwsx,trustno1,000000,passw0rd,starwars,hello,freedom,whatever,qwertyuiop,mustang,access,flower,michael,batman,cheese,pokemon,minecraft,roblox,fortnite,computer,cybersecurity,changeme,secret,zaq12wsx,1q2w3e4r,654321,666666,121212,7777777,1qaz2wsx,asdfgh,zxcvbn,hunter2,summer2020,winter2023,spring2024,iloveyou1,letmein1,welcome1,admin123,test123,default").split(","));
+const WALKS = ["qwertyuiop","asdfghjkl","zxcvbnm","1234567890","qazwsxedc","1q2w3e4r"];
+const SCENARIOS = [
+  ["Online, rate limited (100 guesses/sec)", 1e2],
+  ["Online, no limits (10,000 guesses/sec)", 1e4],
+  ["Offline, slow hash like bcrypt (100,000/sec)", 1e5],
+  ["Offline, fast hash like SHA-256 (10 billion/sec)", 1e10],
+  ["Offline, large GPU cluster (1 trillion/sec)", 1e12]
+];
+const GUESSES_PER_SEC = 1e10;
+
+function poolSize(pw){
+  let p = 0;
+  if (/[a-z]/.test(pw)) p += 26;
+  if (/[A-Z]/.test(pw)) p += 26;
+  if (/[0-9]/.test(pw)) p += 10;
+  if (/[^a-zA-Z0-9]/.test(pw)) p += 32;
+  return p;
+}
+function hasSequence(pw){
+  const s = pw.toLowerCase();
+  for (let i = 0; i + 3 < s.length; i++){
+    const d1 = s.charCodeAt(i+1) - s.charCodeAt(i);
+    if (Math.abs(d1) !== 1) continue;
+    if (s.charCodeAt(i+2) - s.charCodeAt(i+1) === d1 && s.charCodeAt(i+3) - s.charCodeAt(i+2) === d1) return true;
+  }
+  return false;
+}
+function hasWalk(pw){
+  const s = pw.toLowerCase();
+  return WALKS.some(w => {
+    const r = [...w].reverse().join("");
+    for (let i = 0; i + 4 <= w.length; i++){
+      if (s.includes(w.slice(i, i+4)) || s.includes(r.slice(i, i+4))) return true;
+    }
+    return false;
+  });
+}
+function formatTime(sec){
+  if (sec < 1) return "instantly";
+  const units = [["year",31557600],["day",86400],["hour",3600],["minute",60],["second",1]];
+  if (sec >= 31557600 * 1e9) return "billions of years+";
+  if (sec >= 31557600 * 1e6) return "millions of years";
+  if (sec >= 31557600 * 1000) return "thousands of years";
+  for (const [name, s] of units){
+    if (sec >= s){
+      const n = Math.round(sec / s);
+      return n.toLocaleString() + " " + name + (n === 1 ? "" : "s");
+    }
+  }
+  return "instantly";
+}
+
+function analyze(pw){
+  const checks = [
+    {ok: pw.length >= 12, text: "At least 12 characters"},
+    {ok: /[a-z]/.test(pw) && /[A-Z]/.test(pw), text: "Mix of upper and lowercase"},
+    {ok: /[0-9]/.test(pw), text: "Contains a number"},
+    {ok: /[^a-zA-Z0-9]/.test(pw), text: "Contains a symbol"}
+  ];
+  const lower = pw.toLowerCase();
+  const stripped = lower.replace(/[^a-z0-9]/g, "");
+  const leet = lower.replace(/0/g,"o").replace(/1/g,"l").replace(/3/g,"e").replace(/4/g,"a").replace(/5/g,"s").replace(/@/g,"a").replace(/\$/g,"s").replace(/!/g,"i");
+  const isCommon = COMMON.has(lower) || COMMON.has(stripped) || COMMON.has(leet) ||
+    [...COMMON].some(c => c.length >= 6 && (lower.includes(c) || leet.includes(c)) && pw.length <= c.length + 4);
+  const repeats = /(.)\1{2,}/.test(pw);
+  const seq = hasSequence(pw);
+  const walk = hasWalk(pw);
+  const year = /(19|20)\d{2}/.test(pw);
+
+  // collapse runs of the same character so "aaaaaaaaaaaa" is not treated as 12 random characters
+  const effLen = pw.replace(/(.)\1+/g, (m, c) => c + "x".repeat(0)).length + (pw.length - pw.replace(/(.)\1+/g, "$1").length) * 0.1;
+  const pool = poolSize(pw);
+  let bits = pw.length && pool ? effLen * Math.log2(pool) : 0;
+  let penalty = 0;
+  if (seq)  penalty += 0.25;
+  if (walk) penalty += 0.30;
+  if (year) penalty += 0.05;
+  bits *= (1 - Math.min(penalty, 0.6));
+
+  // word-based passphrases: attackers guess words, not letters
+  const tokens = lower.split(/[\s\-_.]+/).filter(Boolean);
+  let wordBased = false;
+  if (tokens.length >= 2 && tokens.every(t => /^[a-z]{2,}$/.test(t))){
+    wordBased = true;
+    const wordBits = tokens.length * Math.log2(WORDS.length);  // assume attacker knows a similar word list
+    bits = Math.min(bits, wordBits + (/\d/.test(pw) ? 10 : 0));
+  }
+  // "Word + digits + optional symbol" (Summer2024!) is one of the first patterns attackers try
+  const wordNumber = /^[A-Za-z]{3,}\d{1,4}[^A-Za-z0-9]{0,2}$/.test(pw) || /^\d{1,4}[A-Za-z]{3,}[^A-Za-z0-9]{0,2}$/.test(pw);
+  if (wordNumber) bits = Math.min(bits, 30);
+  if (isCommon) bits = Math.min(bits, 12);
+
+  checks.push({ok: !isCommon, text: "Not a commonly used password"});
+  checks.push({ok: !repeats, text: "No repeated characters (aaa)"});
+  checks.push({ok: !(seq || walk), text: "No sequences or keyboard patterns (abcd, qwerty, 1234)"});
+
+  const tips = [];
+  if (pw.length < 12)  tips.push("Make it longer. Length matters more than anything else.");
+  if (pw.length >= 12 && pw.length < 16 && !wordBased) tips.push("Try 16 or more characters for important accounts.");
+  if (isCommon)        tips.push("This is based on a very common password. Pick something completely different.");
+  if (seq || walk)     tips.push("Avoid keyboard patterns and counting sequences.");
+  if (repeats)         tips.push("Avoid repeating the same character.");
+  if (year)            tips.push("Years and birthdays are easy for attackers to guess.");
+  if (wordBased)       tips.push("Word-based passphrases work best with 6 or more random words, not a famous phrase.");
+  if (!wordBased && (!/[^a-zA-Z0-9]/.test(pw) || !/[0-9]/.test(pw))) tips.push("Add numbers and symbols, or just add more length.");
+  if (wordNumber)      tips.push("A single word followed by numbers is a very common pattern. Add more unrelated words or random characters.");
+  tips.push("Use a different password for every account and store them in a password manager.");
+  tips.push("Turn on multi-factor authentication wherever you can.");
+
+  const seconds = Math.pow(2, bits) / 2 / GUESSES_PER_SEC;
+  let level, label, color;
+  if (bits < 28)       { level = 1; label = "Very weak";  color = "var(--bad)"; }
+  else if (bits < 40)  { level = 2; label = "Weak";       color = "var(--warn)"; }
+  else if (bits < 60)  { level = 3; label = "Fair";       color = "#c9b000"; }
+  else if (bits < 80)  { level = 4; label = "Strong";     color = "var(--ok)"; }
+  else                 { level = 5; label = "Very strong";color = "var(--great)"; }
+
+  return {bits, seconds, level, label, color, checks, tips, empty: !pw};
+}
+
+/* ---------- UI helpers ---------- */
+function setMeter(barId, verdictId, r){
+  const bar = document.getElementById(barId);
+  const v = document.getElementById(verdictId);
+  if (!r || r.empty){ bar.style.width = "0"; v.textContent = ""; return; }
+  bar.style.width = (r.level * 20) + "%";
+  bar.style.background = r.color;
+  v.textContent = r.label;
+  v.style.color = r.color;
+}
+function toast(msg){
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 1400);
+}
+async function copyText(text){
+  try { await navigator.clipboard.writeText(text); }
+  catch { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+  toast("Copied!");
+}
+function esc(t){ return t.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+/* ---------- Rater UI ---------- */
+function rate(){
+  const pw = document.getElementById("rateIn").value;
+  const r = analyze(pw);
+  const checksEl = document.getElementById("checks");
+  const tipsEl = document.getElementById("tips");
+  const table = document.getElementById("crackTable");
+  const breach = document.getElementById("breachOut");
+  breach.classList.add("hidden");
+  if (r.empty){
+    setMeter("rateBar","rateVerdict",null);
+    const v = document.getElementById("rateVerdict");
+    v.textContent = "Enter a password to see its rating."; v.style.color = "";
+    document.getElementById("sEnt").textContent = "-";
+    document.getElementById("sTime").textContent = "-";
+    checksEl.innerHTML = ""; tipsEl.innerHTML = ""; table.classList.add("hidden");
+    return;
+  }
+  setMeter("rateBar","rateVerdict",r);
+  document.getElementById("sEnt").textContent = Math.round(r.bits) + " bits";
+  document.getElementById("sTime").textContent = formatTime(r.seconds);
+  checksEl.innerHTML = r.checks.map(c => `<li class="${c.ok ? "pass" : ""}">${c.text}</li>`).join("");
+  tipsEl.innerHTML = r.tips.slice(0,4).map(t => `<li>${t}</li>`).join("");
+  table.querySelector("tbody").innerHTML = SCENARIOS.map(([name, rate]) =>
+    `<tr><td>${name}</td><td>${formatTime(Math.pow(2, r.bits) / 2 / rate)}</td></tr>`).join("");
+  table.classList.remove("hidden");
+}
+
+/* ---------- Have I Been Pwned (k-anonymity) ---------- */
+async function sha(algo, text){
+  const buf = await crypto.subtle.digest(algo, new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+async function checkBreach(){
+  const pw = document.getElementById("rateIn").value;
+  const box = document.getElementById("breachOut");
+  box.classList.remove("hidden","bad","good","err");
+  if (!pw){ box.classList.add("err"); box.textContent = "Type a password first."; return; }
+  box.textContent = "Checking...";
+  try{
+    const hash = (await sha("SHA-1", pw)).toUpperCase();
+    const prefix = hash.slice(0,5), suffix = hash.slice(5);
+    const res = await fetch("https://api.pwnedpasswords.com/range/" + prefix, { headers: {"Add-Padding": "true"} });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const text = await res.text();
+    const line = text.split("\n").map(l => l.trim().split(":")).find(p => p[0] === suffix);
+    const count = line ? parseInt(line[1], 10) : 0;
+    if (count > 0){
+      box.classList.add("bad");
+      box.innerHTML = `<b>Found in data breaches ${count.toLocaleString()} times.</b> Attackers have this password in their lists. Do not use it anywhere.`;
+    } else {
+      box.classList.add("good");
+      box.innerHTML = `<b>Not found in known breaches.</b> That does not guarantee it is strong, so check the rating above too.`;
+    }
+  } catch(e){
+    box.classList.add("err");
+    box.textContent = "Could not reach the breach database. Check your connection and try again.";
+  }
+}
+
+/* ---------- Hash tool ---------- */
+const ALGOS = [["SHA-1","SHA-1"],["SHA-256","SHA-256"],["SHA-384","SHA-384"],["SHA-512","SHA-512"]];
+let currentHashes = {};
+async function updateHashes(){
+  const text = document.getElementById("hashIn").value;
+  const out = document.getElementById("hashOut");
+  if (!text){ out.innerHTML = ""; currentHashes = {}; compareHash(); return; }
+  currentHashes = {};
+  for (const [label, algo] of ALGOS) currentHashes[label] = await sha(algo, text);
+  out.innerHTML = ALGOS.map(([label]) =>
+    `<div class="hashrow"><b>${label}</b><code>${currentHashes[label]}</code><button type="button" class="ghost" data-copy="${label}">Copy</button></div>`).join("");
+  out.querySelectorAll("button[data-copy]").forEach(b => b.addEventListener("click", () => copyText(currentHashes[b.dataset.copy])));
+  compareHash();
+}
+function compareHash(){
+  const cmp = document.getElementById("hashCmp").value.trim().toLowerCase();
+  const el = document.getElementById("hashMatch");
+  if (!cmp){ el.textContent = ""; return; }
+  const hit = Object.entries(currentHashes).find(([, h]) => h === cmp);
+  el.textContent = hit ? `Match: this is the ${hit[0]} hash of your text.` : "No match.";
+  el.style.color = hit ? "var(--ok)" : "var(--bad)";
+}
+
+/* ---------- Wiring ---------- */
+function setMode(m){
+  mode = m;
+  document.getElementById("modePw").classList.toggle("on", m === "pw");
+  document.getElementById("modePp").classList.toggle("on", m === "pp");
+  document.getElementById("pwOpts").classList.toggle("hidden", m !== "pw");
+  document.getElementById("ppOpts").classList.toggle("hidden", m !== "pp");
+  generate();
+}
+document.getElementById("modePw").addEventListener("click", () => setMode("pw"));
+document.getElementById("modePp").addEventListener("click", () => setMode("pp"));
+document.getElementById("len").addEventListener("input", e => { document.getElementById("lenVal").textContent = e.target.value; generate(); });
+document.getElementById("words").addEventListener("input", e => { document.getElementById("wordsVal").textContent = e.target.value; generate(); });
+["optLower","optUpper","optNum","optSym","optAmb","ppCap","ppNum","ppSep"].forEach(id => document.getElementById(id).addEventListener("change", generate));
+document.getElementById("genBtn").addEventListener("click", generate);
+document.getElementById("copyBtn").addEventListener("click", () => { const v = document.getElementById("genOut").value; if (v) copyText(v); });
+document.getElementById("rateIn").addEventListener("input", rate);
+document.getElementById("breachBtn").addEventListener("click", checkBreach);
+document.getElementById("showBtn").addEventListener("click", e => {
+  const i = document.getElementById("rateIn");
+  const show = i.type === "password";
+  i.type = show ? "text" : "password";
+  e.target.textContent = show ? "Hide" : "Show";
+});
+document.getElementById("hashIn").addEventListener("input", updateHashes);
+document.getElementById("hashCmp").addEventListener("input", compareHash);
+
+generate();
+</script>
+</body>
+</html>
